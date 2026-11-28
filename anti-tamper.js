@@ -18,7 +18,7 @@ function getClientHWIDFallback() {
   return crypto.createHash('sha256').update(machineId).digest('hex');
 }
 
-function readAuthApiUrl(appDir) {
+function readAuthApiUrl(appDir, app) {
   let url = 'http://127.0.0.1:3001';
   try {
     const cfgPath = path.join(appDir, 'auth-config.json');
@@ -27,14 +27,25 @@ function readAuthApiUrl(appDir) {
       if (parsed && parsed.authApiUrl) url = String(parsed.authApiUrl).trim();
     }
   } catch (e) {}
+  try {
+    if (app && typeof app.getPath === 'function') {
+      const cachePath = path.join(app.getPath('userData'), 'auth-endpoint-cache.json');
+      if (fs.existsSync(cachePath)) {
+        const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+        if (cached && cached.authApiUrl && /^https?:\/\//i.test(cached.authApiUrl)) {
+          url = String(cached.authApiUrl).trim();
+        }
+      }
+    }
+  } catch (e) {}
   if (process.env.FORGOATS_AUTH_URL && process.env.FORGOATS_AUTH_URL.trim()) {
     url = process.env.FORGOATS_AUTH_URL.trim();
   }
   return url.replace(/\/+$/, '');
 }
 
-function sendTamperRevokeRequest(appDir, payload) {
-  const baseUrl = readAuthApiUrl(appDir);
+function sendTamperRevokeRequest(appDir, payload, app) {
+  const baseUrl = readAuthApiUrl(appDir, app);
   return new Promise((resolve) => {
     try {
       const targetUrl = new URL('/api/auth/tamper', `${baseUrl}/`);
@@ -170,7 +181,7 @@ async function handleTamperViolation({ app, dialog, appDir, reason, getUsername,
     hwid: String(hwid),
     reason: String(reason || 'modificacao_detectada'),
     machine: String(os.hostname() || '')
-  });
+  }, app);
 
   // 2. Remove dados de sessão locais imediatamente
   if (app) {

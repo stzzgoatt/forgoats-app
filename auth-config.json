@@ -1,5 +1,6 @@
 {
   "authApiUrl": "http://127.0.0.1:3001",
+  "remoteEndpointUrl": "https://raw.githubusercontent.com/stzzgoatt/forgoats-app/main/auth-endpoint.json",
   "verifyIntervalMs": 20000,
   "requestTimeoutMs": 8000
 }

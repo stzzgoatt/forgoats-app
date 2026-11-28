@@ -180,10 +180,14 @@ function saveTheme(rawTheme) {
   return clean;
 }
 
-// --- CONFIGURAÇÃO DA API DE AUTENTICAÇÃO (BOT FOR GOATS) ---
+// --- CONFIGURAÇÃO DA API DE AUTENTICAÇÃO (BOT FOR GOATS + DESCOBERTA HTTPS AUTOMÁTICA) ---
+let cachedRemoteAuthUrl = '';
+let lastRemoteAuthFetchAt = 0;
+
 function getAuthConfig() {
   const defaults = {
     authApiUrl: 'http://127.0.0.1:3001',
+    remoteEndpointUrl: 'https://raw.githubusercontent.com/stzzgoatt/forgoats-app/main/auth-endpoint.json',
     verifyIntervalMs: 20000,
     requestTimeoutMs: 8000
   };
@@ -200,20 +204,109 @@ function getAuthConfig() {
 
   if (process.env.FORGOATS_AUTH_URL && process.env.FORGOATS_AUTH_URL.trim()) {
     defaults.authApiUrl = process.env.FORGOATS_AUTH_URL.trim();
+    defaults.remoteEndpointUrl = '';
   }
 
   defaults.authApiUrl = String(defaults.authApiUrl).replace(/\/+$/, '');
+  defaults.remoteEndpointUrl = String(defaults.remoteEndpointUrl || '').trim();
   return defaults;
 }
 
-// --- CLIENTE HTTP/HTTPS PARA A API DO BOT DO DISCORD ---
-function postAuthApi(endpoint, payload) {
-  const { authApiUrl, requestTimeoutMs } = getAuthConfig();
+function getAuthEndpointCachePath() {
+  try {
+    return path.join(app.getPath('userData'), 'auth-endpoint-cache.json');
+  } catch (e) {
+    return '';
+  }
+}
 
+function fetchJsonSimple(rawUrl, timeoutMs = 4500, redirects = 0) {
+  return new Promise((resolve, reject) => {
+    if (redirects > 5) return reject(new Error('Muitos redirecionamentos'));
+    let parsed;
+    try {
+      parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return reject(new Error('Protocolo inválido'));
+    } catch (e) {
+      return reject(new Error('URL inválida'));
+    }
+    const transport = parsed.protocol === 'https:' ? https : http;
+    const req = transport.get(
+      parsed,
+      { headers: { 'User-Agent': 'PrecisionFixV4/1.7', 'Cache-Control': 'no-cache' }, timeout: timeoutMs },
+      (res) => {
+        if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+          res.resume();
+          return resolve(fetchJsonSimple(new URL(res.headers.location, parsed).toString(), timeoutMs, redirects + 1));
+        }
+        if (res.statusCode !== 200) {
+          res.resume();
+          return reject(new Error(`HTTP ${res.statusCode}`));
+        }
+        const chunks = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          try {
+            resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+          } catch (e) {
+            reject(e);
+          }
+        });
+      }
+    );
+    req.on('timeout', () => req.destroy(new Error('TIMEOUT')));
+    req.on('error', reject);
+  });
+}
+
+async function resolveLiveAuthApiUrl(forceRefresh = false) {
+  const cfg = getAuthConfig();
+  if (!cfg.remoteEndpointUrl) return cfg.authApiUrl;
+
+  const now = Date.now();
+  if (!forceRefresh && cachedRemoteAuthUrl && (now - lastRemoteAuthFetchAt) < 120000) {
+    return cachedRemoteAuthUrl;
+  }
+
+  try {
+    const sep = cfg.remoteEndpointUrl.includes('?') ? '&' : '?';
+    const remote = await fetchJsonSimple(`${cfg.remoteEndpointUrl}${sep}t=${now}`, 4500);
+    const candidate = String(remote?.authApiUrl || '').trim().replace(/\/+$/, '');
+    if (/^https?:\/\/[^/\s]+/i.test(candidate)) {
+      cachedRemoteAuthUrl = candidate;
+      lastRemoteAuthFetchAt = now;
+      try {
+        const cachePath = getAuthEndpointCachePath();
+        if (cachePath) {
+          fs.writeFileSync(cachePath, JSON.stringify({ authApiUrl: candidate, updatedAt: new Date().toISOString() }, null, 2));
+        }
+      } catch (e) {}
+      return candidate;
+    }
+  } catch (e) {
+    // Se estiver offline no GitHub, tenta o último endpoint HTTPS salvo em cache
+    if (!cachedRemoteAuthUrl) {
+      try {
+        const cachePath = getAuthEndpointCachePath();
+        if (cachePath && fs.existsSync(cachePath)) {
+          const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+          if (cached && typeof cached.authApiUrl === 'string' && /^https?:\/\//i.test(cached.authApiUrl)) {
+            cachedRemoteAuthUrl = cached.authApiUrl.trim().replace(/\/+$/, '');
+          }
+        }
+      } catch (err) {}
+    }
+  }
+
+  return cachedRemoteAuthUrl || cfg.authApiUrl;
+}
+
+// --- CLIENTE HTTP/HTTPS PARA A API DO BOT DO DISCORD ---
+function postAuthApiRaw(baseUrl, endpoint, payload, requestTimeoutMs) {
   return new Promise((resolve, reject) => {
     let targetUrl;
     try {
-      targetUrl = new URL(endpoint, `${authApiUrl}/`);
+      targetUrl = new URL(endpoint, `${baseUrl}/`);
       if (targetUrl.protocol !== 'http:' && targetUrl.protocol !== 'https:') {
         return reject(new Error('URL da API de autenticação inválida.'));
       }
@@ -265,6 +358,41 @@ function postAuthApi(endpoint, payload) {
     req.write(body);
     req.end();
   });
+}
+
+async function postAuthApi(endpoint, payload) {
+  const cfg = getAuthConfig();
+  let targetBase = await resolveLiveAuthApiUrl(false);
+
+  try {
+    const res = await postAuthApiRaw(targetBase, endpoint, payload, cfg.requestTimeoutMs);
+    // Se o túnel Cloudflare caiu (502/503/530), tenta atualizar a URL no GitHub uma vez e refaz o pedido
+    if ([502, 503, 521, 522, 523, 530].includes(res.status) && cfg.remoteEndpointUrl) {
+      const freshBase = await resolveLiveAuthApiUrl(true);
+      if (freshBase && freshBase !== targetBase) {
+        return await postAuthApiRaw(freshBase, endpoint, payload, cfg.requestTimeoutMs);
+      }
+    }
+    return res;
+  } catch (firstErr) {
+    if (cfg.remoteEndpointUrl) {
+      const freshBase = await resolveLiveAuthApiUrl(true);
+      if (freshBase && freshBase !== targetBase) {
+        try {
+          return await postAuthApiRaw(freshBase, endpoint, payload, cfg.requestTimeoutMs);
+        } catch (secondErr) {
+          firstErr = secondErr;
+        }
+      }
+    }
+    // Fallback local caso o usuário esteja rodando o Bot neste mesmo PC
+    if (cfg.authApiUrl && cfg.authApiUrl !== targetBase) {
+      try {
+        return await postAuthApiRaw(cfg.authApiUrl, endpoint, payload, 2500);
+      } catch (localErr) {}
+    }
+    throw firstErr;
+  }
 }
 
 // --- FUNÇÃO PARA GERAR O HWID ÚNICO DA MÁQUINA (ANTI-BULAR) ---

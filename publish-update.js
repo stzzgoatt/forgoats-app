@@ -15,6 +15,7 @@ const explicitVersionArg = args.find(a => a.startsWith('--version='));
 const IGNORED_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'releases']);
 const IGNORED_FILES = new Set([
   'manifest.json',
+  'auth-endpoint.json',
   'vibranceGUI.exe',
   'vibranceGUI.zip',
   'users_db.json',
@@ -108,6 +109,9 @@ if (!manifestOnly && !noPush) {
     execSync(`${gitBin} commit -m "release: v${nextVersion}"`, { cwd: APP_DIR, stdio: 'inherit' });
     const remotes = execSync(`${gitBin} remote`, { cwd: APP_DIR }).toString().trim();
     if (remotes.split(/\r?\n/).includes('origin')) {
+      try {
+        execSync(`${gitBin} pull --rebase --autostash origin main`, { cwd: APP_DIR, stdio: 'inherit' });
+      } catch (pullErr) {}
       execSync(`${gitBin} push origin main`, { cwd: APP_DIR, stdio: 'inherit' });
       console.log(`[release] Publicado no GitHub! Todos os clientes com PrecisionFix v4 receberao a v${nextVersion} automaticamente.`);
     } else {

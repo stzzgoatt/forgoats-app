@@ -1,11 +1,11 @@
 {
   "name": "precisionfix-v4",
-  "version": "1.7.3",
-  "publishedAt": "2026-11-28T00:04:42.826Z",
+  "version": "1.7.4",
+  "publishedAt": "2026-11-28T18:54:36.002Z",
   "asar": {
     "path": "releases/app.asar",
-    "sha256": "8fac7747b5175dbc661ca180429d667f516992b34a8b07f456e1210bc58205d5",
-    "size": 16652950
+    "sha256": "50fa5aae078ff63311040166dba6dd49039bb8de35ba066adb0ca38bcb4b7143",
+    "size": 16664899
   },
   "files": {
     ".gitignore": {
@@ -21,8 +21,8 @@
       "size": 2221860
     },
     "anti-tamper.js": {
-      "sha256": "001e85d8ad40aeb7973daa6dbac9c7634d6d33c373136fedca059ebf5e8616d6",
-      "size": 8433
+      "sha256": "ee18a95cf75a3d8a6a23ea8a450fb1d828aca2f95c15a13f96f94e932a6706e6",
+      "size": 8887
     },
     "app.ico": {
       "sha256": "96598892a18dc78c377e0d1cdf233cf14ccc48ea2f5eda4f10467dc8a5e52b53",
@@ -37,8 +37,8 @@
       "size": 41022
     },
     "auth-config.json": {
-      "sha256": "a6cce1143d687d7b4c4cd45f669a9c83f1e2a8e9e3e39665465c7f66563025bc",
-      "size": 101
+      "sha256": "995cf57b95205dc6ea816ec99123bcb688ce985a7c4e272a78f037b0504d809f",
+      "size": 208
     },
     "bem vindo.mp3": {
       "sha256": "4d3a83593289c6af57d3fc6d4ba31fa054c423ad23aff9791604bc51b37bb38a",
@@ -105,8 +105,8 @@
       "size": 20308
     },
     "main.js": {
-      "sha256": "9e581798cf2b4bb1c24d363b963e15dc4b98d92103f0c51af9a20344d6b7400b",
-      "size": 36221
+      "sha256": "0c7e66c77876da5701519294b5c4045548235ff9c081a64fd161ca5687f446ec",
+      "size": 40962
     },
     "mousenovo.png": {
       "sha256": "99098c2a29dca8aefade1349ac2c932e6a1958eedc9289b46d23c5e20f574d78",
@@ -117,7 +117,7 @@
       "size": 48867
     },
     "package.json": {
-      "sha256": "e9fca94b188158b0888064cddbb63166c47fe75c14b5a4403daffe677c3a862a",
+      "sha256": "7894dbacd387d7ebaf153e3e3c64ad190eff789ba27f00e312e05fc9a1f08a8e",
       "size": 422
     },
     "perfil.jpg": {
@@ -129,8 +129,8 @@
       "size": 424
     },
     "publish-update.js": {
-      "sha256": "327969efcacbebba34c768e81dc72f1cbf135beb7486b47bcfff6a69f30d04a7",
-      "size": 4921
+      "sha256": "68c69053a499a4e919547da87f5e7d0070cc83f7587f9ca4433b6d24b89e948a",
+      "size": 5089
     },
     "pulsar x2h.png": {
       "sha256": "54d3bd60a6968bde6100e327810c6b2de8d159e86771ca66cfe2faac63526613",
